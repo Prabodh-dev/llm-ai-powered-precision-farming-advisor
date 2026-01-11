@@ -1,20 +1,27 @@
-from pydantic import BaseModel
-from typing import List, Optional, Dict
+from pydantic import BaseModel, Field, ConfigDict, model_validator
+from typing import List, Optional, Dict, Any
 
 # ---------- ML ----------
+
+class MLTop(BaseModel):
+    label: str
+    confidence: float
 
 class MLResult(BaseModel):
     label: str
     confidence: float
-    top3: List[Dict[str, float]] = []
+    top3: List[MLTop] = []  
 
 # ---------- WEATHER ----------
 
 class Weather(BaseModel):
-    tempC: float
-    humidityPct: float
-    rainNext48h: str
-    windKph: float
+    model_config = ConfigDict(populate_by_name=True, extra="allow")
+
+    tempC: Optional[float] = Field(None, alias="temp_c")
+    humidityPct: Optional[float] = Field(None, alias="humidity_pct")
+    windKph: Optional[float] = Field(None, alias="wind_kph")
+    rainNext24hMm: Optional[float] = Field(None, alias="rain_next_24h_mm")
+    rainNext48hMm: Optional[float] = Field(None, alias="rain_next_48h_mm")
 
 # ---------- RULES ----------
 
@@ -27,13 +34,15 @@ class Rules(BaseModel):
 # ---------- ADVICE ----------
 
 class AdviceRequest(BaseModel):
-    cropType: str
+    model_config = ConfigDict(extra="allow")  
+    language: str = "en"
+    cropType: Optional[str] = None
+    question: Optional[str] = None
+    imageUrl: Optional[str] = None
     location: Optional[dict] = None
     ml: MLResult
     weather: Weather
-    question: Optional[str] = None
-    rules: Rules
-    language: str
+    rules: Rules = Rules()
 
 class AdviceResponse(BaseModel):
     detectedIssue: str
@@ -43,18 +52,28 @@ class AdviceResponse(BaseModel):
     warnings: List[str]
     explanation: str
     followUpQuestions: List[str]
-    chatAnswer: Optional[str] = None
-    chatActionBullets: Optional[List[str]] = None
 
 # ---------- CHAT ----------
 
 class ChatRequest(BaseModel):
-    analysisContext: dict
+    model_config = ConfigDict(extra="allow")
+
+    language: str = "en"
     question: str
-    language: str
+    analysisContext: dict
+
+    @model_validator(mode="before")
+    @classmethod
+    def map_context(cls, data: Any):
+        
+        if isinstance(data, dict) and "analysisContext" not in data and "context" in data:
+            data["analysisContext"] = data["context"]
+        return data
 
 class ChatResponse(BaseModel):
     answer: str
     actionBullets: List[str]
     needMoreInfo: bool
     suggestedQuestions: List[str]
+    source: str  
+
